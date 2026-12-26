@@ -1,0 +1,15 @@
+.cache/
+.venv/
+__pycache__/
+.*cache/
+.env*
+data/
+*.sqlite*
+*.faiss
+*.pdf
+*.docx
+*.safetensors
+*.bin
+node_modules/
+dist/
+.DS_Store

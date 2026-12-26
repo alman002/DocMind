@@ -1,0 +1,11 @@
+**
+!app/
+!app/*.py
+!web/
+!web/src/
+!web/src/*
+!web/index.html
+!web/package.json
+!web/tailwind.config.js
+!requirements*.txt
+!web/package-lock.json
