@@ -214,24 +214,37 @@ def search(q: Query) -> list[dict]:
 def answer(rows: list[dict], q: Query, summary: bool = False) -> dict:
     # A decoder may select evidence, never write unsupported claims.
     choices = []
+    query = tokens(q.question).keys()
+    neural = not summary and q.strategy in ("semantic", "hybrid")
     for i, row in enumerate(rows):
         sentences = re.split(r"(?<=[.!?])\s+", row["body"])
+        if neural:
+            choices.extend((i, s) for s in sentences if s.strip())
+            continue
         if not summary:
-            sentences.sort(
-                key=lambda s: len(tokens(s).keys() & tokens(q.question).keys()),
+            sentences.sort(key=lambda s: len(tokens(s).keys() & query), reverse=True)
+        for s in sentences[:2]:
+            if summary or len(tokens(s).keys() & query) >= max(1, len(query) * 0.5):
+                choices.append((i, s))
+    if neural and choices:
+        # A relevant passage can still contain unrelated sentences.
+        vectors = encoder().encode(
+            [q.question] + [s for _, s in choices], normalize_embeddings=True
+        )
+        scores = vectors[1:] @ vectors[0]
+        choices = [
+            (i, s)
+            for score, (i, s) in sorted(
+                zip(scores, choices, strict=True),
+                key=lambda pair: pair[0],
                 reverse=True,
             )
-        for s in sentences[:2]:
-            if (
-                summary
-                or len(tokens(s).keys() & tokens(q.question).keys())
-                >= max(1, len(tokens(q.question)) * 0.5)
-                or (
-                    q.strategy in ("semantic", "hybrid")
-                    and row.get("similarity", 0) >= q.threshold
-                )
-            ):
-                choices.append((i, s))
+            if score >= q.threshold
+            or (
+                q.strategy == "hybrid"
+                and len(tokens(s).keys() & query) >= max(1, len(query) * 0.5)
+            )
+        ]
     model = os.getenv("OLLAMA_MODEL")
     if summary:
         # Sample the whole document even without a decoder.
@@ -240,7 +253,7 @@ def answer(rows: list[dict], q: Query, summary: bool = False) -> dict:
             for i in range(min(len(choices), 6))
         ]
     else:
-        selected = list(range(min(len(choices), 3)))
+        selected = list(range(min(len(choices), 1 if neural else 3)))
     if model and choices:
         payload = {
             "task": "summarize" if summary else q.question,

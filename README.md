@@ -67,7 +67,7 @@ flowchart LR
 1. Upload and indexing form one operation. The parser splits at paragraphs and sentence endings, targets 850 characters and carries a short overlap where possible. PDF page numbers are one-based. Text uses form-feed sections. DOCX is one logical section because pagination depends on the renderer.
 2. SQLite commits original bytes and passages together. Normalized float32 vectors persist alongside passages. For each query FAISS builds an exact inner-product index over the selected vectors. This favors simple deletion and reproducibility on small libraries.
 3. Hybrid ranking combines 55% cosine similarity and 45% peak-normalized BM25. The previous question influences ranking. The default relevance gate accepts dense similarity of at least 0.39 or lexical coverage of at least half of distinct content terms in hybrid mode.
-4. Answers quote candidate sentences. The optional decoder selects IDs from untrusted evidence. The server ignores invented IDs and never renders generated prose or document HTML. Empty selections produce an abstention. Summaries sample up to twelve passages. The API streams text chunks after selection completes.
+4. In semantic and hybrid modes, MiniLM ranks individual sentences within retrieved passages. Without Ollama the strongest qualifying sentence is quoted. This avoids returning an entire paragraph just because one line matched. The optional decoder selects IDs from untrusted evidence. The server ignores invented IDs and never renders generated prose or document HTML. Empty selections produce an abstention. Summaries sample up to twelve passages. The API streams text chunks after selection completes.
 
 ## Evaluation
 
@@ -80,10 +80,16 @@ The first command defaults to lexical evaluation. Unset `OLLAMA_MODEL` and `EMBE
 
 | Measured strategy | Recall@3 | MRR@3 | Correct citations / emitted | Median query + extractive answer |
 |---|---:|---:|---:|---:|
-| BM25 | 0.70 | 0.70 | 7/7 | 0.142 ms |
-| TF-IDF cosine | 0.70 | 0.70 | 7/7 | 0.141 ms |
+| BM25 | 0.70 | 0.70 | 7/7 | 0.124 ms |
+| TF-IDF cosine | 0.70 | 0.70 | 7/7 | 0.128 ms |
+| MiniLM + FAISS | 0.90 | 0.90 | 9/9 | 7.326 ms |
+| Hybrid | 0.90 | 0.90 | 9/9 | 6.783 ms |
 
-Single local run on macOS arm64 with Python 3.12.16. Recall counts questions with the expected file in the first three results. MRR assigns zero to misses. A citation must match file, section and the expected fact in the cited line. Both strategies missed three questions. This small single-section benchmark cannot establish general accuracy or PDF page reliability. Timing includes SQLite retrieval and sentence selection, excluding indexing, HTTP and UI. No neural inference times were measured.
+Single local run on macOS arm64 with Python 3.12.16. Recall counts questions with the expected file in the first three results. MRR assigns zero to misses. A citation must match file, section and the expected fact in the cited line. Lexical search missed three questions. Both neural strategies missed the question about polar distress calls. This small single-section benchmark cannot establish general accuracy or PDF page reliability. Timing includes SQLite retrieval and sentence selection, excluding indexing, HTTP and UI. MiniLM ran on CPU with cached weights and no Ollama. The sentence ranking change was developed using these examples, so these figures are development results, not an independent test.
+
+### Try the same question two ways
+
+Upload [coast.md](evaluation/corpus/coast.md). Ask **Which mission studies salt levels?** with BM25, then start a new conversation and choose Hybrid. With the default threshold, BM25 abstained and Hybrid returned “The crew measures ocean salinity every six hours.” Open the citation to see the coastal survey mentioned in the same passage. This is a useful distinction: retrieving the right file does not guarantee a complete answer.
 
 ## HTTP API
 
