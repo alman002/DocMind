@@ -22,7 +22,7 @@ jobs:
       - run: playwright install --with-deps --no-shell chromium
       - run: |
           uvicorn app.main:app &
-          curl --retry 10 --retry-connrefused --fail http://localhost:8000/api/documents
+          curl --retry 20 --retry-delay 2 --retry-all-errors --fail http://localhost:8000/api/documents
           python tests/browser.py
       - uses: actions/upload-artifact@v4
         with:
@@ -37,7 +37,7 @@ jobs:
       - run: docker compose config --quiet
       - run: EMBEDDINGS=off docker compose up --build --detach
       - run: |
-          curl --retry 10 --retry-connrefused --fail http://127.0.0.1:8000/ -o /dev/null
+          curl --retry 20 --retry-delay 2 --retry-all-errors --fail http://127.0.0.1:8000/ -o /dev/null
           curl -fsS -F file=@evaluation/corpus/arctic.txt http://127.0.0.1:8000/api/documents
           curl -fsS -H 'Content-Type: application/json' -d '{"question":"Arctic survey"}' http://127.0.0.1:8000/api/chat | grep -q Tromso
       - if: failure()
